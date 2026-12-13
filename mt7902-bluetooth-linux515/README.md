@@ -2,7 +2,7 @@
 
 目标：Ubuntu 20.04.6 / Linux 5.15.0-139-generic，USB 13d3:3596。
 
-状态：编译通过、符号解析通过、内核 vermagic 匹配；尚未加载到硬件，不能认定蓝牙已修复。
+本机已验证蓝牙开启时可连接 2.4 GHz 热点。低功耗外设的持续传输仍需单独验证。
 
 ## 分析
 
@@ -14,7 +14,7 @@ Windows .sys 不能直接转换为 Linux .ko。本包使用官方 Linux v5.15 bt
 
 固件头时间：20240629120951，大小 512642 字节，3 个段，两个非空段均通过文件边界校验。系统原有同名固件 SHA256：4f53b5e02fbd933172e18caf952bda410a877eaad00561781528cb4aff58dc38。本包固件 SHA256：782f6927ea520535013606dcac7b423e4ed28a52de56bd741ca91b96f11c25f8。
 
-## 本机测试
+## 临时测试（不安装共存配置）
 
 在本目录运行：
 
@@ -46,10 +46,27 @@ cp src/btusb_mt7902.ko ./btusb_mt7902.ko
 官方源码来源：https://github.com/torvalds/linux/tree/v5.15/drivers/bluetooth
 upstream/ 为原始文件，src/ 为修改后的源码，linux515.patch 为补丁。源码沿用原 GPL 许可；固件来自用户本机 Windows 驱动包，未改变其授权。
 
-## 永久安装（2026-10-13）
+## 永久安装及卸载
 
 用户已报告实验驱动成功。读取本机确认芯片 ID 00007902、控制器 50:2E:91:56:36:77 且 Powered=yes；Wi-Fi 当前在信道 149 / 5745 MHz。
 
-运行 `sudo bash ./install-permanent.sh` 完成管理员安装。脚本注册 DKMS，配置 systemd 开机绑定与 udev 热插拔触发，仅操作 13d3:3596 的接口 0；不屏蔽通用 btusb，不修改 Wi-Fi 驱动。当前已绑定实验驱动时不重新绑定。DKMS 在内核升级时尝试重编译，但不保证兼容未来内核 API。
+运行 `sudo bash ./install.sh` 完成管理员安装。脚本注册 DKMS，配置 systemd 开机绑定与 udev 热插拔触发，仅操作 13d3:3596 的接口 0；不屏蔽通用 btusb，不修改 Wi-Fi 驱动。当前已绑定实验驱动时不重新绑定。DKMS 在内核升级时尝试重编译，但不保证兼容未来内核 API。
 
 永久安装后使用 `sudo bash /var/lib/mt7902-bluetooth/uninstall.sh` 卸载，勿使用早期临时测试的 rollback.sh。原固件备份保存在 /var/lib/mt7902-bluetooth。
+
+## 蓝牙与 2.4 GHz Wi-Fi 共存
+
+在包目录执行以下命令。依赖 DKMS、当前内核头文件、Python 3、systemd 和 udev。
+
+```bash
+sha256sum -c SHA256SUMS
+sudo bash ./install.sh
+journalctl -b -u 'mt7902-scan@*.service' --no-pager
+```
+
+安装脚本从 coexist/ 部署 scan.py、mt7902-scan@.service 和 91-mt7902-scan.rules。
+仅对使用 btusb_mt7902 的 USB 13d3:3596 生效。已有控制器立即执行，开机或热插拔由 udev 触发。
+日志回读应为 (1600, 8)，单位为 0.625 毫秒。一次性服务成功退出后显示 inactive 属正常情况。
+设置在所有网络环境下生效，可能延长 BLE 外设自动重连时间，不自动切换蓝牙电源。
+安装时已开启的扫描可能要等下一次蓝牙关开才使用新参数。
+永久卸载脚本同时清理共存配置。独立安装的 /lib/firmware/updates/ 固件覆盖文件不由本包管理。

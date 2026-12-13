@@ -2,6 +2,11 @@
 set -euo pipefail
 [[ $EUID == 0 ]] || { echo '请使用 sudo 运行'; exit 1; }
 backup=/var/lib/mt7902-bluetooth
+# 先停止触发新任务，再移除本包的服务和程序。后续解绑会释放控制器参数。
+rm -f /etc/udev/rules.d/91-mt7902-scan.rules
+udevadm control --reload-rules
+systemctl stop 'mt7902-scan@*.service' || true
+rm -f /etc/systemd/system/mt7902-scan@.service /usr/local/libexec/mt7902-scan.py
 systemctl disable --now mt7902-bluetooth.service || true
 rm -f /etc/systemd/system/mt7902-bluetooth.service /etc/udev/rules.d/71-mt7902-bluetooth.rules /etc/modprobe.d/btusb-mt7902.conf /usr/local/sbin/bind-mt7902-bluetooth
 systemctl daemon-reload
